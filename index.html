@@ -1120,6 +1120,13 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
     if (!full) return { headline: H };
 
     var M = { headline: H };
+    // new players, one count per day of the window (the Briefing's day-by-day strip, 12/21: a day of ads vanishes inside a
+    // 7-day average). Newest last; `last` marks the window's final day, which is still running when the file is today's.
+    M.installsByDay = (function () {
+      var byD = {}; installs.forEach(function (x) { byD[x.p.inst] = (byD[x.p.inst] || 0) + 1; });
+      var out = []; for (var d = start; d <= end; d++) { var iso = dateOf(D.day0, d); out.push({ day: iso, label: shortDate(iso), v: byD[d] || 0, last: d === end }); }
+      return out;
+    })();
     M.retention = {
       kind: 'classic', kindNote: 'Classic retention: the share who play on that exact day after install.',
       points: [1, 3, 7, 14, 30].map(function (N) { return { day: N, played: R[N].played.v, playedN: R[N].played.n, all: R[N].all.v, allN: R[N].all.n, fallback: R[N].fallback }; }),
@@ -2072,7 +2079,9 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
         // b.op fades a bar; CSS keeps it at .5 or more in dark mode so it stays readable
         if (v > 0) s += '<path d="' + rounded(x, y, w, T + ph - y, 4, T + ph) + '"' + (b.op != null ? ' class="fade"' : '') + ' style="fill:' + (b.color || o.color || 'var(--green)') + (b.op != null ? ';--op:' + b.op : '') + '"/>';
         if (b.lab) labs.push({ i: i, hi: !!b.hi, cx: x + w / 2, y: y - 6, t: b.lab, w: textW(b.lab) });
-        if (o.xEvery !== 0 && (i % (o.xEvery || every) === 0 || (o.xFirstLast && i === n - 1))) s += '<text x="' + (x + w / 2) + '" y="' + (H - 9) + '" text-anchor="middle">' + esc(b.label) + '</text>';
+        // with xFirstLast the last label always shows, so a regular label too close before it steps aside
+        var ev = o.xEvery || every, regular = i % ev === 0 && !(o.xFirstLast && i !== n - 1 && n - 1 - i < ev);
+        if (o.xEvery !== 0 && (regular || (o.xFirstLast && i === n - 1))) s += '<text x="' + (x + w / 2) + '" y="' + (H - 9) + '" text-anchor="middle">' + esc(b.label) + '</text>';
         s += '<rect class="hit" x="' + (L + i * bw) + '" y="' + T + '" width="' + bw + '" height="' + ph + '" fill="transparent" data-i="' + i + '"/>';
       });
       // bar labels never overlap: highlighted bars claim their place first, then the rest fill the gaps by estimated width
@@ -2356,6 +2365,29 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
         : { label: 'Typical session', value: f.minutes(H.sessionMedian), sub: noSess ? 'No sessions in this period.' : 'Half of sessions are shorter.', trend: tr(H.sessionMedian, P.sessionMedian, { fmt: f.minutes }) }
     ].map(ui.tile)));
     if (M.prev) main.appendChild(h('p', { class: 'howto', text: 'Each card compares with ' + before + '. Green arrows are good news, red are bad news.' }));
+
+    // ---- 1b. new players, day by day (12/21, Skylar: ads started Dec 20; one day of ads vanishes inside a 7-day average) ----
+    var IBD = M.installsByDay;
+    if (!rep && IBD && IBD.length > 1) {
+      var show = IBD.slice(-31), lastD = show[show.length - 1], yest = show[show.length - 2];
+      var nowD = new Date(), todayIso = nowD.getFullYear() + '-' + ('0' + (nowD.getMonth() + 1)).slice(-2) + '-' + ('0' + nowD.getDate()).slice(-2);
+      var isToday = lastD.day === todayIso, rangeN = +M.filters.range || 0;
+      var avgBefore = M.prev && ok(P.installs) && rangeN ? P.installs / rangeN : null;
+      var avgTxt = avgBefore == null ? '' : avgBefore >= 10 ? String(Math.round(avgBefore)) : (Math.round(avgBefore * 10) / 10).toFixed(1);
+      var dayTip = function (d) { return '<div class="t">' + ui.esc(d.label + (d.last && isToday ? ' · so far today' : '')) + '</div>' + f.num(d.v) + (d.v === 1 ? ' new player' : ' new players'); };
+      var dayChart = ui.columns({ label: 'New players by day', color: 'var(--green)', maxBar: 56, minLabelGap: 50, xFirstLast: true, yFmt: f.num,
+        bars: show.map(function (d) { return { label: d.label, v: d.v, lab: f.num(d.v), hi: d === lastD || d === yest, op: d.last && isToday ? 0.55 : null, tip: dayTip(d) }; }),
+        ref: avgBefore != null && avgBefore > 0 ? { v: avgBefore, label: '' } : null }); // the line's meaning is in the howto, where it cannot sit on a bar
+      var daySay = isToday
+        ? '<b>' + f.num(yest.v) + (yest.v === 1 ? ' new player' : ' new players') + ' yesterday</b>, ' + f.num(lastD.v) + ' so far today.' + (avgBefore != null ? ' The ' + rangeN + ' days before averaged about ' + avgTxt + ' a day.' : '')
+        : '<b>' + f.num(lastD.v) + (lastD.v === 1 ? ' new player' : ' new players') + ' on ' + lastD.label + '.</b>' + (avgBefore != null ? ' The ' + rangeN + ' days before averaged about ' + avgTxt + ' a day.' : '');
+      var dayCard = ui.card({ title: 'New players, day by day', howto: 'One bar a day: new devices that opened GVT that day.' + (avgBefore != null && avgBefore > 0 ? ' The thin line is the average of ' + before + ': about ' + avgTxt + ' a day.' : '') + (isToday ? ' Today\'s bar is faded because the day is not over; the file refreshes every 15 minutes.' : ''),
+        children: [ui.withTable(dayChart, function () {
+          return ui.table({ caption: 'New players by day', sort: 'day', dir: -1, rows: show.map(function (d) { return { day: d.day, label: d.label, v: d.v }; }),
+            cols: [{ key: 'day', label: 'Day', fmt: function (v) { var r = show.filter(function (d) { return d.day === v; })[0]; return r ? r.label : v; } }, { key: 'v', label: 'New players', n: true, fmt: f.num }] });
+        }, 'New players by day'), h('p', { class: 'say', html: daySay })] });
+      main.appendChild(dayCard);
+    }
 
     // ---- 2. one picture per big question ----
     main.appendChild(h('h2', { class: 'eyebrow', style: { 'margin-top': '8px' }, text: 'At a glance' }));
