@@ -546,6 +546,9 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
   // 11/25: GVT does not ask players their age and the team decided not to, so the age filter and the Who plays page stay
   // hidden. The age field stays in the export format; set this to true if a source ever appears.
   window.GVT.AGES_ON = false;
+  // THE ERA (12/21, Skylar): video + playable ads began Sat 2026-12-19; everything before is the launch era, kept but shown only on request.
+  // 'ads' (default) = players first seen on or after `since`; 'all' = everything since the launch. HQ serves the 'all' file at the same link + '&era=all' (card C).
+  window.GVT.ERA = { since: '2026-12-19', sinceLabel: 'Dec 19', launchLabel: 'Nov 25', key: 'gvt-war-room-era' };
   window.GVT.CAT = {
     FAMILIES: FAMILIES, MODES: MODES, PARKS: PARKS, RAIDS: RAIDS, TIERS: TIERS, FTUE: FTUE, NOTIFS: NOTIFS,
     AD_PLACEMENTS: AD_PLACEMENTS, AD_RULES: AD_RULES, SKUS: SKUS, STORE_FEE: STORE_FEE, SCREENS: SCREENS,
@@ -1536,7 +1539,29 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
     var m = teamMatcher({ text: text }); return data.players.map(function (p, i) { return { i: i, p: p }; }).filter(function (o) { return m(o.p); });
   }
 
-  window.GVT.engine = { team: { apply: teamApply, preview: teamPreview, kind: teamKind, norm: normName }, index: index, model: model, player: player, findings: findings, RULES: { lapseDays: LAPSE, quitAdSeconds: QUIT_AD_S, playedSeconds: 60, minWindowDays: MIN_WINDOW, wallMinKnown: WALL_MIN_KNOWN, raidLevel: RAID_LV, globeLevel: GLOBE_LV, goodBuyerPct: 3 }, fmt: { num: num, money: money, minutes: minutes, hourName: hourName, pct: function (v, d) { return v == null || isNaN(v) ? '–' : (+v).toFixed(d == null ? 0 : d) + '%'; }, pp: pp, shortDate: shortDate },
+  // Cut an export down to the players first seen on or after `since` (ISO day): their rows only, days re-counted from `since`.
+  // Returns the file itself when it already starts on or after `since`, so it is a no-op once HQ serves the cut file (card C).
+  function eraTrim(data, since) {
+    if (!data || !data.day0 || !since || data.day0 >= since) return data;
+    var cut = Math.round((Date.parse(since + 'T00:00:00Z') - Date.parse(data.day0 + 'T00:00:00Z')) / 864e5);
+    if (!(cut > 0) || cut >= data.days) return data;
+    var map = {}, players = [];
+    (data.players || []).forEach(function (p, i) {
+      if (p.inst < cut) return;
+      var q = {}; Object.keys(p).forEach(function (k) { q[k] = p[k]; });
+      q.inst = p.inst - cut; if (q.noads != null && q.noads >= 0) q.noads = Math.max(0, q.noads - cut);
+      map[i] = players.length; players.push(q);
+    });
+    var rows = function (list) {
+      return (list || []).filter(function (r) { return map[r.p] != null && r.d >= cut; }).map(function (r) {
+        var q = {}; Object.keys(r).forEach(function (k) { q[k] = r[k]; }); q.p = map[r.p]; q.d = r.d - cut; return q; });
+    };
+    var out = {}; Object.keys(data).forEach(function (k) { out[k] = data[k]; });
+    out.day0 = since; out.days = data.days - cut; out.players = players; out.sessions = rows(data.sessions); out.buys = rows(data.buys); out.notifs = rows(data.notifs);
+    out.eraTrimmed = { from: data.day0, cut: cut, dropped: (data.players || []).length - players.length };
+    return out;
+  }
+  window.GVT.engine = { eraTrim: eraTrim, team: { apply: teamApply, preview: teamPreview, kind: teamKind, norm: normName }, index: index, model: model, player: player, findings: findings, RULES: { lapseDays: LAPSE, quitAdSeconds: QUIT_AD_S, playedSeconds: 60, minWindowDays: MIN_WINDOW, wallMinKnown: WALL_MIN_KNOWN, raidLevel: RAID_LV, globeLevel: GLOBE_LV, goodBuyerPct: 3 }, fmt: { num: num, money: money, minutes: minutes, hourName: hourName, pct: function (v, d) { return v == null || isNaN(v) ? '–' : (+v).toFixed(d == null ? 0 : d) + '%'; }, pp: pp, shortDate: shortDate },
     dateOf: dateOf, wallTop: wallTop, survival: survival, COVERAGE: COVERAGE };
 })();
 
@@ -5683,6 +5708,23 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
     c1.appendChild(h('div', { class: 'means', html: '<b>Keep the link private.</b> Anyone who has it can read every player\'s data. Never post it in a chat, an email to the wider team, or on a page. The War Room only keeps it in this browser, and only if you tick the box.' }));
     main.appendChild(c1);
 
+    // ---- 1b. which players the pages show: the ad era (12/21, Skylar: the ads began Sat Dec 19; the earlier data is kept, not shown) ----
+    var ERA = D.ERA || {}, era = D.era || 'ads', T = HQ.trimmed;
+    var seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Which players the pages show' }, [['ads', 'Since the ads started (' + ERA.sinceLabel + ')'], ['all', 'Everything since launch (' + ERA.launchLabel + ')']].map(function (o) {
+      return h('button', { type: 'button', id: 'era-' + o[0], 'aria-pressed': String(era === o[0]), on: { click: function () { if (era !== o[0]) D.setEra(o[0]); } } }, o[1]);
+    }));
+    var eraSay = !live ? 'This applies to HQ\'s file. The example players are not affected.'
+      : era === 'all' ? 'Every player since the launch on ' + ERA.launchLabel + ' is on the pages.'
+      : T ? 'HQ\'s file still starts on ' + ui.esc(f.shortDate ? f.shortDate(T.from) : T.from) + ', so the War Room makes the cut here: ' + f.num(T.dropped) + ' earlier players and their play are left out. Once HQ serves the ' + ERA.sinceLabel + ' file itself (card C), this happens at HQ.'
+      : 'HQ\'s file starts on ' + ERA.sinceLabel + '. Only players first seen since the ads started are on the pages.';
+    var c1b = ui.card({ title: 'Which players the pages show', howto: 'The ads began on Saturday ' + ERA.sinceLabel + '. The pages show only players first seen since then; "All time" means since that day. The earlier players are kept, one tap away.' });
+    c1b.body.appendChild(seg);
+    c1b.body.appendChild(h('p', { class: 'howto', style: { 'margin-top': '10px' }, html: eraSay }));
+    c1b.body.appendChild(h('div', { class: 'hq-row', style: { 'margin-top': '10px' } }, h('button', { type: 'button', class: 'btn', id: 'hq-save-copy', disabled: !D.hasCopy || null, on: { click: D.saveCopy } }, 'Save a copy of HQ\'s file'),
+      h('span', { class: 'howto', style: { margin: 0 }, text: D.hasCopy ? 'Downloads the file as HQ sent it, whole, for safekeeping.' : 'Load HQ\'s file first.' })));
+    c1b.appendChild(h('div', { class: 'means', html: '<b>Nothing is deleted.</b> HQ keeps every row. To keep your own copy of the launch-era numbers, switch to "Everything since launch", wait for it to load, then press "Save a copy of HQ\'s file".' }));
+    main.appendChild(c1b);
+
     // ---- 2. check a file ----
     var file = h('input', { type: 'file', id: 'check-file', accept: '.json,application/json', class: 'sr', tabindex: '-1', on: { change: function (e) { D.checkFile(e.target.files && e.target.files[0]); e.target.value = ''; } } });
     var c2 = ui.card({ title: 'Check a player file', howto: 'Pick a player file to see if the War Room can use it. It checks every player, session, battle, purchase and notification. Nothing leaves this browser.' });
@@ -6325,6 +6367,20 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
   function hqSave(url) { try { if (url) localStorage.setItem(HQ_KEY, url); else localStorage.removeItem(HQ_KEY); } catch (e) { } }
   // the link without its key, for anything shown on screen
   function hqSafe(url) { return String(url || '').replace(/([?&#](key|k|token|admin|auth)=)[^&#]+/gi, '$1…'); }
+  // the era (catalog.js ERA): which players the pages show. Kept in this browser; the saved HQ link never carries it.
+  var ERA = G.ERA || { since: '2026-12-19', sinceLabel: 'Dec 19', launchLabel: 'Nov 25', key: 'gvt-war-room-era' };
+  function eraGet() { try { return localStorage.getItem(ERA.key) === 'all' ? 'all' : 'ads'; } catch (e) { return 'ads'; } }
+  function eraSave(v) { try { if (v === 'all') localStorage.setItem(ERA.key, 'all'); else localStorage.removeItem(ERA.key); } catch (e) { } }
+  function eraStrip(url) { return String(url || '').replace(/([?&])era=[^&#]*&?/i, '$1').replace(/[?&]$/, ''); }
+  function eraUrl(url) { return eraGet() === 'all' ? url + (url.indexOf('?') >= 0 ? '&' : '?') + 'era=all' : url; }
+  function eraSet(v) { eraSave(v); var saved = hqSaved(); if (saved && state.source !== 'report') hqLoad(saved, true); else render(); }
+  // a copy of HQ's file as it came (the backup Skylar asked for on 12/21), named by its day and era
+  function saveCopy() {
+    var obj = state.hqRaw; if (!obj) return;
+    var name = 'gvt-player-export-' + (obj.asOf || new Date().toISOString().slice(0, 10)) + (obj.day0 && obj.day0 >= ERA.since ? '-since-' + ERA.since : '-since-launch') + '.json';
+    var blob = new Blob([JSON.stringify(obj)], { type: 'application/json' }), a = h('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
   // switch every page to a checked export; false (with the reason on screen) if the pages cannot be drawn from it
   function useExport(obj, name) {
     var M;
@@ -6335,20 +6391,25 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
     render(); return true;
   }
   function hqLoad(url, remember) {
-    url = String(url || '').trim();
+    url = eraStrip(String(url || '').trim());
     if (!/^https?:\/\//.test(url)) { state.hq = { url: url, status: 'error', msg: 'That does not look like a link. It should start with https://' }; render(); return; }
     state.hq = { url: url, status: 'loading', msg: 'Loading real players from HQ…' }; render();
-    fetch(url, { cache: 'no-store' }).then(function (res) {
+    var era = eraGet();
+    fetch(eraUrl(url), { cache: 'no-store' }).then(function (res) {
       if (!res.ok) throw { said: 'HQ answered "' + res.status + (res.statusText ? ' ' + res.statusText : '') + '". ' + (res.status === 401 || res.status === 403 ? 'The key in the link may be wrong or out of date.' : res.status === 404 ? 'The link may be wrong, or HQ does not serve the export yet.' : '') };
       return res.text();
     }).then(function (txt) {
       var obj; try { obj = JSON.parse(txt); } catch (e) { throw { said: 'The link answered, but not with a player file (it is not JSON).' }; }
+      state.hqRaw = obj;
+      // until HQ serves the Dec 19 file itself (card C), the page makes the cut here; a no-op once HQ's file starts on Dec 19
+      if (era === 'ads') obj = E.eraTrim(obj, ERA.since);
       var r = G.check.run(obj);
       state.check = { report: r, name: 'the file from HQ', obj: null };
       if (!r.ok) throw { said: 'The player file from HQ has problems, listed below. The numbers on screen have not changed.' };
       if (remember) hqSave(url);
-      state.hq = { url: url, status: 'ok', msg: 'Real players loaded from HQ.', at: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), saved: !!remember };
-      useExport(obj, 'HQ (live link)');
+      state.hq = { url: url, status: 'ok', msg: 'Real players loaded from HQ.', at: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), saved: !!remember,
+        era: era, trimmed: obj.eraTrimmed || null, day0: obj.day0 };
+      useExport(obj, era === 'ads' ? 'HQ (live link), since the ads started ' + ERA.sinceLabel : 'HQ (live link), everything since the launch');
     }).catch(function (err) {
       state.hq = { url: url, status: 'error', msg: err && err.said ? err.said : 'Could not reach the link. Check that it is right, and that HQ lets this page read it (HQ has to allow ' + (location.origin && location.origin !== 'null' ? location.origin : 'the War Room\'s address') + '; see "For whoever builds the export").' };
       render();
@@ -6366,7 +6427,7 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
   }
   function dataCtx() {
     return { hq: state.hq, saved: !!hqSaved(), safe: hqSafe, check: state.check, live: state.M && state.M.source && state.M.source.kind === 'hq',
-      load: hqLoad, forget: hqForget, checkFile: checkFile,
+      load: hqLoad, forget: hqForget, checkFile: checkFile, era: eraGet(), setEra: eraSet, ERA: ERA, saveCopy: saveCopy, hasCopy: !!state.hqRaw,
       useChecked: function () { if (state.check && state.check.obj && useExport(state.check.obj, state.check.name)) go('briefing'); },
       backToExample: function () { setRaw(G.demo()); refresh(); },
       sample: function () { return G.demo(); } };
