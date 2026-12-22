@@ -505,7 +505,16 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
     { key: 'stars.l',       label: '12,500★ Best Value',      price: 49.99, confirmed: true },
     { key: 'noads.d30',     label: 'No Ads · 30 days',        price: 5.99,  confirmed: false },
     { key: 'noads.d365',    label: 'No Ads · 365 days',       price: 7.99,  confirmed: false },
-    { key: 'noads.forever', label: 'No Ads · Forever',        price: 9.99,  confirmed: true }
+    { key: 'noads.forever', label: 'No Ads · Forever',        price: 9.99,  confirmed: true },
+    // 12/22: products the live game (client v39.03) sells through the app stores. Their prices come from the store at run time,
+    // so the web code holds no dollar figure; keys = the tail of the store product id, as above. 'kind' groups them on the Money page.
+    { key: 'hero.darkdragon',  kind: 'hero',   label: 'Dark Dragon (hero)',        price: null, confirmed: false, note: 'Free to every active player at the Nov 25 launch; sold since to players who missed it. Price set in the app store.' },
+    { key: 'hero.buffalobill', kind: 'hero',   label: 'Buffalo Bill (hero)',       price: null, confirmed: false, note: 'Price set in the app store.' },
+    { key: 'set.starter',      kind: 'set',    label: 'The Starter Set',           price: null, confirmed: false, note: 'Jane + Sarge\'s armor + sniper rifle + Coin Flip + 1,000★. Price set in the app store.' },
+    { key: 'outfit.janegc',    kind: 'outfit', label: 'Jane · Genesis Commander',  price: null, confirmed: false, note: 'Price set in the app store.' },
+    { key: 'outfit.janees',    kind: 'outfit', label: 'Jane · Elite Sarge greens', price: null, confirmed: false, note: 'Price set in the app store.' },
+    { key: 'outfit.janeadv',   kind: 'outfit', label: 'Jane · Adventurer',         price: null, confirmed: false, note: 'Price set in the app store.' },
+    { key: 'bpass.season',     kind: 'pass',   label: 'Battle Pass (season)',      price: null, confirmed: false, note: '120-day seasons from Nov 25. Shows COMING SOON until the store lists it.' }
   ];
   var STORE_FEE = 0.30;
 
@@ -1283,7 +1292,8 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
     var adsPerPd = pd ? (ai + ar) / pd : 0, revPerAd = ai + ar ? rev.ads / (ai + ar) : 0;
     M.money = {
       revenue: revTotal, ads: rev.ads, iap: rev.iap, payers: nPayers, payerPct: H.payerPct, payerPctAll: H.payerPctAll, arppu: nPayers ? rev.iap / nPayers : null, arpdau: arpdau,
-      skus: CAT.SKUS.map(function (s) { var r = sku[s.key] || { n: 0, net: 0 }; return { key: s.key, label: s.label, price: s.price, confirmed: s.confirmed, n: r.n, net: r.net }; }),
+      skus: CAT.SKUS.map(function (s) { var r = sku[s.key] || { n: 0, net: 0 }; return { key: s.key, kind: s.kind || (s.key.indexOf('noads') === 0 ? 'noads' : 'stars'), label: s.label, price: s.price, confirmed: s.confirmed, n: r.n, net: r.net }; })
+        .concat(Object.keys(sku).filter(function (k) { return !CAT.sku[k]; }).map(function (k) { return { key: k, kind: 'other', label: k, price: null, confirmed: false, n: sku[k].n, net: sku[k].net }; })), // products the catalog has not met yet still show
       daily: Object.keys(moneyDays).map(function (d) { return { day: dateOf(D.day0, +d), ads: moneyDays[d].ads, iap: moneyDays[d].iap }; }),
       ltv: { value: ltv, valueAds: life != null && pd ? life * rev.ads / pd : null, windowDays: nDays, goal: 1.0, lifeDays: life, arpdau: arpdau, arpdauAds: pd ? rev.ads / pd : null, arpdauIap: pd ? rev.iap / pd : null,
              adsPerPlayerDay: adsPerPd, revPerAd: revPerAd, payersPerPlayerDay: pd ? buys.length / pd : null, avgPurchase: buys.length ? rev.iap / buys.length : null,
@@ -1484,7 +1494,7 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
       p: x.p, fact: x, installed: dateOf(d0, x.p.inst), lastSeen: dateOf(d0, x.last), status: x.played ? x.status : 'bounced', quiet: x.quiet,
       sessions: x.ss.map(function (s) { return { date: dateOf(d0, s.d), d: s.d, start: s.m, secs: s.s, src: s.src, end: s.end, ads: s.ai, rew: s.ar, quitPl: s.qpl || null,
         battles: s.b.map(function (b) { return { mode: b.k, label: CAT.mode[b.k] ? CAT.mode[b.k].label : b.k, family: CAT.mode[b.k] ? CAT.mode[b.k].family : 'pve', sub: b.sub, level: b.lv, tier: b.t, outcome: b.o, secs: b.s, humans: b.h }; }) }; }),
-      buys: x.buys.map(function (b) { return { date: dateOf(d0, b.d), sku: b.sku, label: CAT.sku[b.sku].label, usd: b.usd }; }),
+      buys: x.buys.map(function (b) { return { date: dateOf(d0, b.d), sku: b.sku, label: CAT.sku[b.sku] ? CAT.sku[b.sku].label : String(b.sku), usd: b.usd }; }), // a product the catalog does not know yet keeps its key as its name
       notifs: x.nt.map(function (t) { return { date: dateOf(d0, t.d), key: t.k, label: CAT.notif[t.k].label, result: t.r, secs: t.os, answer: t.a, won: !!t.w, lapsed: !!t.lapsed }; }),
       days: Object.keys(byDay).map(Number).sort(function (a, b) { return a - b; }).map(function (d) { var ss = byDay[d], t = 0; ss.forEach(function (s) { t += s.s; }); return { d: d, date: dateOf(d0, d), sessions: ss.length, secs: t }; }),
       totals: { days: x.nDays, sessions: x.ss.length, secs: x.secs, battles: x.battles, fam: x.fam, ai: x.ai, ar: x.ar, adQuit: x.adQuit, adRev: x.adRev, usd: x.usd, camp: x.p.camp, stuck: x.stuckLv, stuckTries: x.stuckTries },
@@ -4421,20 +4431,24 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
       c.body.appendChild(ui.table({ caption: 'Shop items: price, how many sold and what GVT keeps', sort: 'net', dir: -1, rows: S,
         cols: [
           { key: 'label', label: 'Item', fmt: function (v, r) { return ui.esc(v) + (r.confirmed ? '' : '<small>price not confirmed</small>'); } },
-          { key: 'price', label: 'Price', title: 'What a player pays in the US', n: true, fmt: function (v, r) { return usd(v) + (r.confirmed ? '' : '*'); } },
+          { key: 'price', label: 'Price', title: 'What a player pays in the US', n: true, fmt: function (v, r) { return v == null ? 'set in the app store' : usd(v) + (r.confirmed ? '' : '*'); } },
           { key: 'n', label: 'Sold', title: 'Times bought', n: true, fmt: function (v) { return f.num(v); } },
           { key: 'net', label: 'GVT keeps', n: true, title: 'Money after the store\'s ' + Math.round(FEE * 100) + '%', fmt: function (v) { return usd(v); } }
         ] }));
       var tot = 0; S.forEach(function (s) { tot += s.net || 0; });
-      var noads = S.filter(function (s) { return s.key.indexOf('noads') === 0; }).reduce(function (a, s) { return a + (s.net || 0); }, 0);
+      var sumOf = function (fn) { return S.filter(fn).reduce(function (a, s) { return a + (s.net || 0); }, 0); };
+      var noads = sumOf(function (s) { return s.kind === 'noads'; }), stars = sumOf(function (s) { return s.kind === 'stars'; }), other = tot - noads - stars;
       var top = S.slice().sort(function (a, b) { return (b.net || 0) - (a.net || 0); })[0];
       var unconf = S.filter(function (s) { return !s.confirmed && s.n > 0; });
       var m;
       if (!nBuys) m = '<b>Nobody bought anything ' + inRange + '.</b> A * means the price is not confirmed yet.';
       else {
-        var starPct = (tot - noads) * 100 / (tot || 1);
         m = '<b>The ' + ui.esc(top.label) + ' brought in the most</b>: ' + usd(top.net) + ' of ' + usd(tot) + '. ';
-        m += starPct >= 50 ? 'Star packs brought in ' + ofMoney(starPct) + (starPct < 99.5 ? ', No Ads items the rest. ' : '. ') : 'No Ads items brought in ' + ofMoney(100 - starPct) + (starPct > 0.5 ? ', star packs the rest. ' : '. ');
+        // the money by group: star packs, No Ads, and the heroes, sets, outfits and passes added since launch
+        var groups = [['Star packs', stars], ['No Ads items', noads], ['Heroes, sets, outfits and passes', other]].filter(function (g) { return g[1] > tot * 0.005; })
+          .sort(function (a, b) { return b[1] - a[1]; });
+        if (groups.length === 1) m += groups[0][0] + ' brought in all of it. ';
+        else if (groups.length) m += groups.map(function (g, i) { return (i ? g[0].charAt(0).toLowerCase() + g[0].slice(1) : g[0]) + ' ' + ofMoney(g[1] * 100 / (tot || 1)); }).join(', ') + '. ';
         m += unconf.length ? 'A * means the price is not confirmed yet, so the money from ' + (unconf.length === 1 ? 'that item' : 'those ' + unconf.length + ' items') + ' is a guess.' : 'A * means the price is not confirmed yet.';
       }
       c.appendChild(h('div', { class: 'means', html: m }));
