@@ -369,6 +369,10 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
 .ck-pages li span { color: var(--ink-2); }
 @media (max-width: 560px) { .ck-pages li { grid-template-columns: 7.5rem minmax(0, 1fr); } .ck-pages li span { grid-column: 2; } }
 
+/* Briefing · Latest purchases: the second line under a cell (days since install, platform, store price) */
+.card.buys .tbl td small { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.card.buys .tbl td { vertical-align: top; white-space: nowrap; } /* a phone scrolls the table sideways instead of wrapping "40 days after installing" onto four lines */
+
 </style>
 </head><body>
 <div id="app"><p style="padding:24px;font-family:system-ui">Loading the War Room…</p></div>
@@ -1288,11 +1292,21 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
 
     // ---- money ----
     var sku = {}; buys.forEach(function (o) { var r = sku[o.b.sku] = sku[o.b.sku] || { n: 0, net: 0 }; r.n++; r.net += o.b.usd; });
+    // the latest purchases (12/22, Skylar: "anytime they spend real money, we need to know that on the analytics page"):
+    // the newest 12 in the whole file, not just the range, so a 7-day view still shows the last sale when it was weeks ago
+    var allBuys = []; all.forEach(function (x) { x.buys.forEach(function (b) { allBuys.push({ b: b, x: x, k: D.buys ? D.buys.indexOf(b) : 0 }); }); });
+    allBuys.sort(function (a, b) { return b.b.d - a.b.d || b.k - a.k; }); // same day: the later row in HQ's file is the later sale
+    var recent = allBuys.slice(0, 12).map(function (o) {
+      var c = CAT.sku[o.b.sku], iso = dateOf(D.day0, o.b.d);
+      return { day: iso, label: shortDate(iso), name: o.x.p.name, uid: o.x.p.uid, plat: o.x.p.plat, sku: o.b.sku, item: c ? c.label : String(o.b.sku), known: !!c,
+        price: c ? c.price : null, usd: o.b.usd, sinceInstall: o.b.d - o.x.p.inst, inRange: o.b.d >= start && o.b.d <= end };
+    });
     var moneyDays = {}; for (d = start; d <= end; d++) moneyDays[d] = { ads: adsDays[d].rev, iap: 0 };
     buys.forEach(function (o) { moneyDays[o.b.d].iap += o.b.usd; });
     var adsPerPd = pd ? (ai + ar) / pd : 0, revPerAd = ai + ar ? rev.ads / (ai + ar) : 0;
     M.money = {
       revenue: revTotal, ads: rev.ads, iap: rev.iap, payers: nPayers, payerPct: H.payerPct, payerPctAll: H.payerPctAll, arppu: nPayers ? rev.iap / nPayers : null, arpdau: arpdau,
+      recent: recent, buysAll: allBuys.length, buysInRange: buys.length, firstDay: dateOf(D.day0, 0),
       skus: CAT.SKUS.map(function (s) { var r = sku[s.key] || { n: 0, net: 0 }; return { key: s.key, kind: s.kind || (s.key.indexOf('noads') === 0 ? 'noads' : 'stars'), label: s.label, price: s.price, confirmed: s.confirmed, n: r.n, net: r.net }; })
         .concat(Object.keys(sku).filter(function (k) { return !CAT.sku[k]; }).map(function (k) { return { key: k, kind: 'other', label: k, price: null, confirmed: false, n: sku[k].n, net: sku[k].net }; })), // products the catalog has not met yet still show
       daily: Object.keys(moneyDays).map(function (d) { return { day: dateOf(D.day0, +d), ads: moneyDays[d].ads, iap: moneyDays[d].iap }; }),
@@ -2423,6 +2437,34 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
             cols: [{ key: 'day', label: 'Day', fmt: function (v) { var r = show.filter(function (d) { return d.day === v; })[0]; return r ? r.label : v; } }, { key: 'v', label: 'New players', n: true, fmt: f.num }] });
         }, 'New players by day'), h('p', { class: 'say', html: daySay })] });
       main.appendChild(dayCard);
+    }
+
+    // ---- 1c. the latest purchases (12/22, Skylar: "anytime they spend real money, we need to know that on the analytics page") ----
+    var Mo = M.money || {}, RB = Mo.recent;
+    if (!rep && RB) {
+      var esc = ui.esc, who = function (r) { return '<a href="#players/' + encodeURIComponent(r.uid) + '">' + esc(r.name || 'No name') + '</a>'; };
+      var zero = RB.filter(function (r) { return !(r.usd > 0); }).length, unknown = RB.filter(function (r) { return !r.known; }).length;
+      var buyHow = 'HQ writes a purchase the moment the store confirms it; this page sees it at the next 15-minute refresh. ';
+      var buyBody, buySay = null, buyMeans = null;
+      if (!RB.length) {
+        buyBody = ui.empty({ tag: 'No purchases yet', title: 'Nobody has bought anything since ' + f.shortDate(Mo.firstDay || M.filters.start),
+          body: 'Star packs, No Ads, heroes, outfits, the Starter Set and the Battle Pass all land here when someone buys one.' });
+      } else {
+        var last = RB[0];
+        buyBody = ui.table({ caption: 'Latest purchases', sortable: false, stickyFirst: false, rows: RB, cols: [
+          { key: 'day', label: 'When', fmt: function (v, r) { return esc(r.label) + '<small>' + (r.sinceInstall <= 0 ? 'the day they installed' : r.sinceInstall === 1 ? '1 day after installing' : f.num(r.sinceInstall) + ' days after installing') + (r.inRange ? '' : ' · outside the date range') + '</small>'; } },
+          { key: 'name', label: 'Who', fmt: function (v, r) { return who(r) + '<small>' + esc(cap(r.plat || '')) + '</small>'; } },
+          { key: 'item', label: 'Bought', fmt: function (v, r) { return esc(v) + (r.known ? (r.price != null ? '<small>' + f.money(r.price) + ' in the store</small>' : '') : '<small>a product the War Room has not met yet</small>'); } },
+          { key: 'usd', label: 'GVT keeps', n: true, fmt: function (v) { return v > 0 ? f.money(v) : '<span style="color:var(--warn-ink, var(--tan))">' + f.money(v || 0) + '</span>'; } }
+        ] });
+        buySay = '<b>Latest: ' + esc(last.item) + ', bought by ' + who(last) + ' on ' + esc(last.label) + '.</b> ' +
+          (Mo.buysInRange ? f.num(Mo.buysInRange) + (Mo.buysInRange === 1 ? ' purchase ' : ' purchases ') + inR + ', ' + f.money(Mo.iap) + ' after store fees.' : 'No purchases ' + inR + '.') +
+          (Mo.buysAll > RB.length ? ' The ' + f.num(RB.length) + ' newest of ' + f.num(Mo.buysAll) + ' are listed; <a href="#money">the Money page</a> has every product\'s totals.' : '');
+        if (zero) buyMeans = '<b>' + (zero === 1 ? 'One of these shows $0.' : zero + ' of these show $0.') + '</b> HQ recorded the purchase but no price, which happens when its export does not know the product. The HQ card (card D) fixes that; the sale itself is real.';
+        else if (unknown) buyMeans = 'A product named by its store key is one the War Room\'s catalog has not met yet. It still counts in every total.';
+      }
+      main.appendChild(ui.card({ cls: 'buys', title: 'Latest purchases', howto: 'Every real-money purchase HQ has recorded, newest first, whatever the date range says. Tap a name to open the player. ' + buyHow,
+        children: [buyBody, buySay ? h('p', { class: 'say', html: buySay }) : null], means: buyMeans }));
     }
 
     // ---- 2. one picture per big question ----
