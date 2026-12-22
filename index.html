@@ -499,22 +499,23 @@ code { font: 500 .92em var(--mono); background: var(--surface-2); padding: 1px 5
   // ---- purchases -----------------------------------------------------------
   // price = US list price; net = after the store's 30%. "confirmed" = seen in HQ's purchase book.
   var SKUS = [
-    { key: 'stars.xs',      label: 'Starter Pack (100★)',     price: 0.99,  confirmed: false, note: 'Only before campaign level 10. Price not confirmed.' },
-    { key: 'stars.s',       label: '1,000★',                  price: 4.99,  confirmed: false, note: 'Price from the 8/28 notes, not confirmed.' },
-    { key: 'stars.m',       label: '5,200★ Most Popular',     price: 19.99, confirmed: false, note: 'Price from the 8/28 notes, not confirmed.' },
+    { key: 'stars.xs',      label: 'Starter Pack (100★)',     price: 0.99,  confirmed: false, note: 'Only before campaign level 10. Not in the App Store\'s top-10 list (Dec 22); Google Play\'s range starts at $3.99, so it may not exist on Android.' },
+    { key: 'stars.s',       label: '1,000★',                  price: 3.99,  confirmed: true, note: 'App Store listing, Dec 22 2026.' },
+    { key: 'stars.m',       label: '5,200★ Most Popular',     price: 19.99, confirmed: false, note: 'Price from the 8/28 notes; not in the App Store\'s top-10 list (Dec 22).' },
     { key: 'stars.l',       label: '12,500★ Best Value',      price: 49.99, confirmed: true },
-    { key: 'noads.d30',     label: 'No Ads · 30 days',        price: 5.99,  confirmed: false },
-    { key: 'noads.d365',    label: 'No Ads · 365 days',       price: 7.99,  confirmed: false },
+    { key: 'noads.d30',     label: 'No Ads · 30 days',        price: 5.99,  confirmed: false, note: 'Not in the App Store\'s top-10 list (Dec 22).' },
+    { key: 'noads.d365',    label: 'No Ads · 365 days',       price: 7.99,  confirmed: true, note: 'App Store listing, Dec 22 2026.' },
     { key: 'noads.forever', label: 'No Ads · Forever',        price: 9.99,  confirmed: true },
-    // 12/22: products the live game (client v39.03) sells through the app stores. Their prices come from the store at run time,
+    // 12/22: products the live game (client v39.03) sells through the app stores. US prices from the App Store listing
+  // (apps.apple.com/us/app/id6793353373, Dec 22 2026); the game itself learns prices from the store at run time,
     // so the web code holds no dollar figure; keys = the tail of the store product id, as above. 'kind' groups them on the Money page.
-    { key: 'hero.darkdragon',  kind: 'hero',   label: 'Dark Dragon (hero)',        price: null, confirmed: false, note: 'Free to every active player at the Nov 25 launch; sold since to players who missed it. Price set in the app store.' },
-    { key: 'hero.buffalobill', kind: 'hero',   label: 'Buffalo Bill (hero)',       price: null, confirmed: false, note: 'Price set in the app store.' },
-    { key: 'set.starter',      kind: 'set',    label: 'The Starter Set',           price: null, confirmed: false, note: 'Jane + Sarge\'s armor + sniper rifle + Coin Flip + 1,000★. Price set in the app store.' },
-    { key: 'outfit.janegc',    kind: 'outfit', label: 'Jane · Genesis Commander',  price: null, confirmed: false, note: 'Price set in the app store.' },
-    { key: 'outfit.janees',    kind: 'outfit', label: 'Jane · Elite Sarge greens', price: null, confirmed: false, note: 'Price set in the app store.' },
-    { key: 'outfit.janeadv',   kind: 'outfit', label: 'Jane · Adventurer',         price: null, confirmed: false, note: 'Price set in the app store.' },
-    { key: 'bpass.season',     kind: 'pass',   label: 'Battle Pass (season)',      price: null, confirmed: false, note: '120-day seasons from Nov 25. Shows COMING SOON until the store lists it.' }
+    { key: 'hero.darkdragon',  kind: 'hero',   label: 'Dark Dragon (hero)',        price: 4.99, confirmed: true, note: 'Free to every active player at the Nov 25 launch; sold since to players who missed it. App Store listing, Dec 22 2026.' },
+    { key: 'hero.buffalobill', kind: 'hero',   label: 'Buffalo Bill (hero)',       price: 4.99, confirmed: true, note: 'App Store listing, Dec 22 2026.' },
+    { key: 'set.starter',      kind: 'set',    label: 'The Starter Set',           price: 9.99, confirmed: true, note: 'Jane + Sarge\'s armor + sniper rifle + Coin Flip + 1,000★. App Store listing, Dec 22 2026.' },
+    { key: 'outfit.janegc',    kind: 'outfit', label: 'Jane · Genesis Commander',  price: 3.99, confirmed: true, note: 'App Store listing, Dec 22 2026.' },
+    { key: 'outfit.janees',    kind: 'outfit', label: 'Jane · Elite Sarge greens', price: 3.99, confirmed: true, note: 'App Store listing, Dec 22 2026.' },
+    { key: 'outfit.janeadv',   kind: 'outfit', label: 'Jane · Adventurer',         price: 3.99, confirmed: true, note: 'App Store listing, Dec 22 2026.' },
+    { key: 'bpass.season',     kind: 'pass',   label: 'Battle Pass (season)',      price: 4.99, confirmed: true, note: '120-day seasons from Nov 25. App Store listing, Dec 22 2026; the web shop still says COMING SOON.' }
   ];
   var STORE_FEE = 0.30;
 
